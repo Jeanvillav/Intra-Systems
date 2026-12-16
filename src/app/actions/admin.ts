@@ -7,9 +7,10 @@ import nodemailer from "nodemailer";
 import { getNoSaleEmail1, getNoShowEmail1, BookingData } from "@/lib/emailTemplates";
 import { checkAuth } from "./auth";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-const supabase = createClient(supabaseUrl, supabaseServiceKey);
+// Created lazily so a missing env var returns an error instead of crashing the module on import.
+function getSupabase() {
+  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+}
 
 const transporter = nodemailer.createTransport({
   service: "gmail",
@@ -24,6 +25,7 @@ export async function getAllBookings() {
   if (!isAuth) return { success: false, error: "Unauthorized" };
 
   try {
+    const supabase = getSupabase();
     const { data, error } = await supabase
       .from("bookings")
       .select("*")
@@ -45,6 +47,7 @@ export async function markBookingStatus(id: string, newStatus: 'no-show' | 'no-s
   if (!isAuth) return { success: false, error: "Unauthorized" };
 
   try {
+    const supabase = getSupabase();
     const { data: booking, error: fetchError } = await supabase
       .from("bookings")
       .select("*")

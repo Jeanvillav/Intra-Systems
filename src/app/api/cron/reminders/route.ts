@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import nodemailer from "nodemailer";
 import {
   getBookedEmail2,
@@ -20,10 +20,36 @@ const transporter = nodemailer.createTransport({
   },
 });
 
+type EmailContent = { subject: string; html: string };
+
+// Sends one email and, only if it was sent, records the progress in the DB.
+// A failure for one booking is logged and does not stop the rest of the run.
+async function sendAndRecord(
+  supabase: SupabaseClient,
+  booking: { id: string; email: string },
+  emailData: EmailContent,
+  update: Record<string, unknown>,
+  failures: string[]
+) {
+  try {
+    await transporter.sendMail({
+      from: `"Intra-Systems" <${process.env.GMAIL_USER}>`,
+      to: booking.email,
+      subject: emailData.subject,
+      html: emailData.html,
+    });
+    const { error } = await supabase.from('bookings').update(update).eq('id', booking.id);
+    if (error) throw error;
+  } catch (err) {
+    console.error(`Cron: failed to process booking ${booking.id}`, err);
+    failures.push(booking.id);
+  }
+}
+
 export async function POST(request: Request) {
-  // Verify Cron Secret if provided
+  // Always require the cron secret: without it this endpoint would let anyone trigger emails.
   const authHeader = request.headers.get('authorization');
-  if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -31,6 +57,7 @@ export async function POST(request: Request) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const failures: string[] = [];
 
     const now = new Date();
     const in30Mins = new Date(now.getTime() + 30 * 60000);
@@ -56,17 +83,7 @@ export async function POST(request: Request) {
       for (const booking of upcomingBookings) {
         const emailData = get30MinReminderEmail(booking);
 
-        await transporter.sendMail({
-          from: `"Intra-Systems" <${process.env.GMAIL_USER}>`,
-          to: booking.email,
-          subject: emailData.subject,
-          html: emailData.html,
-        });
-
-        await supabase
-          .from('bookings')
-          .update({ reminder_30m_sent: true })
-          .eq('id', booking.id);
+        await sendAndRecord(supabase, booking, emailData, { reminder_30m_sent: true }, failures);
       }
     }
 
@@ -84,17 +101,7 @@ export async function POST(request: Request) {
     if (educationalBookings && educationalBookings.length > 0) {
       for (const booking of educationalBookings) {
         const emailData = getBookedEmail2(booking);
-        await transporter.sendMail({
-          from: `"Intra-Systems" <${process.env.GMAIL_USER}>`,
-          to: booking.email,
-          subject: emailData.subject,
-          html: emailData.html,
-        });
-
-        await supabase
-          .from('bookings')
-          .update({ educational_step: 1 })
-          .eq('id', booking.id);
+        await sendAndRecord(supabase, booking, emailData, { educational_step: 1 }, failures);
       }
     }
 
@@ -111,23 +118,13 @@ export async function POST(request: Request) {
     if (cancelledBookings && cancelledBookings.length > 0) {
       for (const booking of cancelledBookings) {
         let emailData;
-        let nextStep = booking.cancelled_step + 1;
+        const nextStep = booking.cancelled_step + 1;
 
         if (booking.cancelled_step === 1) emailData = getCancelledEmail2(booking);
         else if (booking.cancelled_step === 2) emailData = getCancelledEmail3(booking);
 
         if (emailData) {
-          await transporter.sendMail({
-            from: `"Intra-Systems" <${process.env.GMAIL_USER}>`,
-            to: booking.email,
-            subject: emailData.subject,
-            html: emailData.html,
-          });
-
-          await supabase
-            .from('bookings')
-            .update({ cancelled_step: nextStep, last_email_sent_at: now.toISOString() })
-            .eq('id', booking.id);
+          await sendAndRecord(supabase, booking, emailData, { cancelled_step: nextStep, last_email_sent_at: now.toISOString() }, failures);
         }
       }
     }
@@ -145,23 +142,13 @@ export async function POST(request: Request) {
     if (noShowBookings && noShowBookings.length > 0) {
       for (const booking of noShowBookings) {
         let emailData;
-        let nextStep = booking.no_show_step + 1;
+        const nextStep = booking.no_show_step + 1;
 
         if (booking.no_show_step === 1) emailData = getNoShowEmail2(booking);
         else if (booking.no_show_step === 2) emailData = getNoShowEmail3(booking);
 
         if (emailData) {
-          await transporter.sendMail({
-            from: `"Intra-Systems" <${process.env.GMAIL_USER}>`,
-            to: booking.email,
-            subject: emailData.subject,
-            html: emailData.html,
-          });
-
-          await supabase
-            .from('bookings')
-            .update({ no_show_step: nextStep, last_email_sent_at: now.toISOString() })
-            .eq('id', booking.id);
+          await sendAndRecord(supabase, booking, emailData, { no_show_step: nextStep, last_email_sent_at: now.toISOString() }, failures);
         }
       }
     }
@@ -179,31 +166,24 @@ export async function POST(request: Request) {
     if (noSaleBookings && noSaleBookings.length > 0) {
       for (const booking of noSaleBookings) {
         let emailData;
-        let nextStep = booking.no_sale_step + 1;
+        const nextStep = booking.no_sale_step + 1;
 
         if (booking.no_sale_step === 1) emailData = getNoSaleEmail2(booking);
         else if (booking.no_sale_step === 2) emailData = getNoSaleEmail3(booking);
 
         if (emailData) {
-          await transporter.sendMail({
-            from: `"Intra-Systems" <${process.env.GMAIL_USER}>`,
-            to: booking.email,
-            subject: emailData.subject,
-            html: emailData.html,
-          });
-
-          await supabase
-            .from('bookings')
-            .update({ no_sale_step: nextStep, last_email_sent_at: now.toISOString() })
-            .eq('id', booking.id);
+          await sendAndRecord(supabase, booking, emailData, { no_sale_step: nextStep, last_email_sent_at: now.toISOString() }, failures);
         }
       }
     }
 
+    if (failures.length > 0) {
+      return NextResponse.json({ success: false, failed: failures.length }, { status: 500 });
+    }
     return NextResponse.json({ success: true, message: "Cron jobs processed successfully." });
-  } catch (err: any) {
+  } catch (err) {
     console.error("Cron Error:", err);
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: "Cron run failed" }, { status: 500 });
   }
 }
 
