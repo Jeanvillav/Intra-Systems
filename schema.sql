@@ -17,21 +17,19 @@ CREATE TABLE bookings (
     no_show_step INT DEFAULT 0,
     no_sale_step INT DEFAULT 0,
     cancelled_step INT DEFAULT 0,
-    last_email_sent_at TIMESTAMP WITH TIME ZONE,
-    
-    -- THIS IS THE CRITICAL DOUBLE-BOOKING PREVENTION CONSTRAINT
-    CONSTRAINT unique_meeting_time UNIQUE (meeting_time)
+    last_email_sent_at TIMESTAMP WITH TIME ZONE
 );
 
--- Row Level Security (RLS) configuration
--- Enable RLS so that public users can only INSERT bookings, not SELECT them.
-ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
+-- THIS IS THE CRITICAL DOUBLE-BOOKING PREVENTION CONSTRAINT
+-- Only active (non-cancelled) bookings block a slot, so cancelled slots can be booked again.
+CREATE UNIQUE INDEX bookings_active_meeting_time_key
+  ON bookings (meeting_time)
+  WHERE status <> 'cancelled';
 
--- Allow anonymous users to INSERT into the bookings table
-CREATE POLICY "Allow public inserts" 
-ON bookings FOR INSERT 
-TO anon 
-WITH CHECK (true);
+-- Row Level Security (RLS) configuration
+-- Enable RLS with no public policies: anonymous users cannot read or write bookings.
+-- All access goes through the server actions, which use the service role.
+ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
 
 -- Allow service role (your backend) to do everything
 CREATE POLICY "Allow service role full access" 
