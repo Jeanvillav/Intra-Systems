@@ -2,14 +2,15 @@
 
 import { useState, useEffect, useMemo } from "react";
 import Calendar from "react-calendar";
-import { addDays, isWeekend, startOfDay } from "date-fns";
+import { isWeekend, startOfDay } from "date-fns";
 import Image from "next/image";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import PhoneInput from "react-phone-number-input";
 import "react-phone-number-input/style.css";
-import { submitBooking } from "@/app/actions/booking";
+import { submitBooking, getAvailableSlots } from "@/app/actions/booking";
+import { BOOKING_BUFFER_MS, buildDaySlots, getMaxBookingDate, toDateKey } from "@/lib/bookingRules";
 
 const TIMEZONE_OPTIONS = [
   { value: "Europe/London", label: "🇬🇧 London (GMT / BST)" },
@@ -105,6 +106,8 @@ export default function BookingSection() {
   });
 
   useEffect(() => {
+    // Client-only values (calendar, browser timezone) are set after mount to avoid hydration mismatches.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsMounted(true);
     const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
     setUserTimezone(detected || "America/Guayaquil");
@@ -122,14 +125,7 @@ export default function BookingSection() {
   const minDate = startOfDay(new Date());
   
   // Calculate max date (5 working days from now)
-  let maxDate = new Date();
-  let addedDays = 0;
-  while (addedDays < 5) {
-    maxDate = addDays(maxDate, 1);
-    if (!isWeekend(maxDate)) {
-      addedDays++;
-    }
-  }
+  const maxDate = getMaxBookingDate();
 
   // Handle Date Selection
   const handleDateChange = async (value: Value) => {
@@ -137,37 +133,24 @@ export default function BookingSection() {
     setSelectedSlot(null);
     
     if (value instanceof Date) {
-      // Generate slots for 08:00 to 13:00 Ecuador Time (GMT-5)
-      const year = value.getFullYear();
-      const month = String(value.getMonth() + 1).padStart(2, '0');
-      const day = String(value.getDate()).padStart(2, '0');
-      
-      const slots = [];
+      // Slots are defined in Ecuador time (GMT-5), see src/lib/bookingRules.ts
+      const dateKey = toDateKey(value);
       const now = new Date();
-      const bufferMs = 30 * 60 * 1000; // 30 minutes
 
       // Fetch booked slots for this day from server
       let bookedIsoStrings: string[] = [];
       try {
-        const { getAvailableSlots } = await import("@/app/actions/booking");
-        const dateString = `${year}-${month}-${day}T00:00:00-05:00`;
-        bookedIsoStrings = await getAvailableSlots(dateString);
+        bookedIsoStrings = await getAvailableSlots(dateKey);
       } catch (err) {
         console.error("Failed to fetch booked slots", err);
       }
 
-      for (let hour = 8; hour <= 13; hour++) {
-        // Create an ISO string with the fixed -05:00 offset for Ecuador
-        const isoString = `${year}-${month}-${day}T${String(hour).padStart(2, '0')}:00:00-05:00`;
-        const slotDate = new Date(isoString);
-
-        // Only add slot if it's at least 30 minutes in the future AND not booked
-        const isBooked = bookedIsoStrings.includes(slotDate.toISOString());
-        
-        if (slotDate.getTime() - now.getTime() >= bufferMs && !isBooked) {
-          slots.push(slotDate);
-        }
-      }
+      // Only keep slots at least 30 minutes in the future AND not booked
+      const slots = buildDaySlots(dateKey).filter(
+        (slot) =>
+          slot.getTime() - now.getTime() >= BOOKING_BUFFER_MS &&
+          !bookedIsoStrings.includes(slot.toISOString())
+      );
       setAvailableSlots(slots);
     } else {
       setAvailableSlots([]);
@@ -211,12 +194,16 @@ export default function BookingSection() {
       language: currentLocale,
     };
     
-    console.log("Sending payload:", payload);
     const result = await submitBooking(payload);
     setIsSubmitting(false);
 
     if (result.success) {
-      setSubmitMessage({ type: "success", text: "Booking confirmed! We have saved your slot." });
+      setSubmitMessage({
+        type: "success",
+        text: result.zoomPending
+          ? "Booking confirmed! We have saved your slot and will email you the Zoom link shortly."
+          : "Booking confirmed! We have saved your slot.",
+      });
       setBookingResult({ zoomLink: result.zoomLink, meetingTime: result.meetingTime });
       // Optionally reset form here, but showing success is good enough for now.
     } else {

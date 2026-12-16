@@ -16,7 +16,7 @@ export default function TermsAndConditions() {
           <h2 className="text-2xl font-bold mt-8">1. Acceptance of Terms</h2>
           <p>
             By accessing and using this website, you accept and agree to be bound by the terms and provision of this agreement. 
-            In addition, when using this website's particular services, you shall be subject to any posted guidelines or rules applicable to such services.
+            In addition, when using this website&apos;s particular services, you shall be subject to any posted guidelines or rules applicable to such services.
           </p>
 
           <h2 className="text-2xl font-bold mt-8">2. Provision of Services</h2>

@@ -1,11 +1,9 @@
-import { cookies } from "next/headers";
 import AdminLogin from "@/components/AdminLogin";
 import AdminDashboard from "@/components/AdminDashboard";
+import { checkAuth } from "@/app/actions/auth";
 
 export default async function AdminPage() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("admin_token");
-  const isAuthenticated = token?.value === "authenticated";
+  const isAuthenticated = await checkAuth();
 
   if (!isAuthenticated) {
     return <AdminLogin />;

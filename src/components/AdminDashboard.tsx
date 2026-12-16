@@ -12,10 +12,6 @@ export default function AdminDashboard() {
   const [error, setError] = useState("");
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
 
-  useEffect(() => {
-    fetchBookings();
-  }, []);
-
   async function fetchBookings() {
     setLoading(true);
     const res = await getAllBookings();
@@ -26,6 +22,11 @@ export default function AdminDashboard() {
     }
     setLoading(false);
   }
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load
+    fetchBookings();
+  }, []);
 
   async function handleStatusChange(id: string, newStatus: 'no-show' | 'no-sale') {
     if (!window.confirm(`Are you sure you want to mark this as ${newStatus.toUpperCase()}? This will trigger the email sequence.`)) {
