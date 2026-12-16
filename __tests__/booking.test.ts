@@ -1,6 +1,18 @@
 import { submitBooking } from '../src/app/actions/booking';
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
+import { validateSlot } from '../src/lib/bookingRules';
+
+// Next bookable slot (weekday, opening hours in Ecuador time, at least 1h ahead).
+function nextValidSlot(): string {
+  const start = new Date(Date.now() + 60 * 60 * 1000);
+  start.setUTCMinutes(0, 0, 0);
+  for (let i = 1; i < 24 * 10; i++) {
+    const candidate = new Date(start.getTime() + i * 60 * 60 * 1000).toISOString();
+    if (!validateSlot(candidate)) return candidate;
+  }
+  throw new Error('No valid slot found');
+}
 
 // Mock dependencies
 jest.mock('@supabase/supabase-js', () => {
@@ -57,7 +69,7 @@ describe('Booking Logic (submitBooking)', () => {
 
   beforeEach(() => {
     // Reset env vars and mocks
-    process.env = { ...mockEnv };
+    process.env = { ...process.env, ...mockEnv };
     jest.clearAllMocks();
 
     const { _singleMock, _eqMock } = require('@supabase/supabase-js');
@@ -83,8 +95,7 @@ describe('Booking Logic (submitBooking)', () => {
   });
 
   it('1. Successful Booking: inserts into DB, generates Zoom link, and sends emails', async () => {
-    // Future date to bypass 30-min buffer
-    const meetingTime = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const meetingTime = nextValidSlot();
     
     const result = await submitBooking({
       firstName: 'John',
@@ -116,7 +127,7 @@ describe('Booking Logic (submitBooking)', () => {
   });
 
   it('2. Double Booking Prevention: returns error if DB unique constraint fails', async () => {
-    const meetingTime = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const meetingTime = nextValidSlot();
     
     const { _singleMock } = require('@supabase/supabase-js');
     _singleMock.mockResolvedValueOnce({ data: null, error: { code: '23505', message: 'duplicate key' } });
@@ -139,8 +150,8 @@ describe('Booking Logic (submitBooking)', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it('3. Zoom Failure Graceful Handling: saves booking but warns user about Zoom failure', async () => {
-    const meetingTime = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+  it('3. Zoom Failure Graceful Handling: keeps the booking and alerts the owner to send the link', async () => {
+    const meetingTime = nextValidSlot();
     
     // Force Zoom OAuth to fail
     (global.fetch as jest.Mock).mockImplementationOnce(() => Promise.resolve({
@@ -157,11 +168,54 @@ describe('Booking Logic (submitBooking)', () => {
     });
 
     const { _insertMock } = require('@supabase/supabase-js');
+    const { _sendMailMock } = require('nodemailer');
 
-    expect(result.success).toBe(false);
-    expect(result.error).toContain('Zoom link generation failed');
+    expect(result.success).toBe(true);
+    expect(result.zoomPending).toBe(true);
     
-    // But it SHOULD have been inserted in the DB
+    // The booking SHOULD have been inserted in the DB
     expect(_insertMock).toHaveBeenCalled();
+
+    // Only the owner is emailed, flagged so they send the Zoom link manually
+    expect(_sendMailMock).toHaveBeenCalledTimes(1);
+    expect(_sendMailMock).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'test@gmail.com', subject: expect.stringContaining('ACTION NEEDED') })
+    );
+  });
+
+  it('4. Rejects invalid input and slots outside consultation hours', async () => {
+    const bad = await submitBooking({ firstName: 'A', email: 'not-an-email', meeting_time: nextValidSlot() });
+    expect(bad.success).toBe(false);
+
+    const slot = new Date(nextValidSlot());
+    const offHours = new Date(slot.getTime() + 30 * 60 * 1000).toISOString(); // not on the hour
+    const result = await submitBooking({
+      firstName: 'John', lastName: 'Doe', email: 'john@example.com', phone: '1234567890', meeting_time: offHours,
+    });
+    expect(result.success).toBe(false);
+
+    const { _insertMock } = require('@supabase/supabase-js');
+    expect(_insertMock).not.toHaveBeenCalled();
+  });
+
+  it('5. Honeypot: pretends success without saving', async () => {
+    const result = await submitBooking({
+      firstName: 'Bot', lastName: 'Bot', email: 'bot@example.com', phone: '1234567890',
+      meeting_time: nextValidSlot(), botField: 'spam',
+    });
+    const { _insertMock } = require('@supabase/supabase-js');
+    expect(result.success).toBe(true);
+    expect(_insertMock).not.toHaveBeenCalled();
+  });
+
+  it('6. Escapes user input in the owner notification email', async () => {
+    await submitBooking({
+      firstName: 'John', lastName: 'Doe', email: 'john@example.com', phone: '1234567890',
+      question: '<img src=x onerror=alert(1)>', meeting_time: nextValidSlot(),
+    });
+    const { _sendMailMock } = require('nodemailer');
+    const ownerMail = _sendMailMock.mock.calls.find((c: any[]) => c[0].to === 'test@gmail.com')[0];
+    expect(ownerMail.html).not.toContain('<img src=x');
+    expect(ownerMail.html).toContain('&lt;img src=x');
   });
 });

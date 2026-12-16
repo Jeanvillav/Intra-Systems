@@ -4,7 +4,8 @@ import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { getBookingById, rescheduleBooking, getAvailableSlots } from "@/app/actions/booking";
 import Calendar from "react-calendar";
-import { addDays, isWeekend, startOfDay } from "date-fns";
+import { isWeekend, startOfDay } from "date-fns";
+import { BOOKING_BUFFER_MS, buildDaySlots, getMaxBookingDate, toDateKey } from "@/lib/bookingRules";
 import 'react-calendar/dist/Calendar.css';
 
 type ValuePiece = Date | null;
@@ -32,7 +33,7 @@ function EditBookingContent() {
 
     async function fetchBooking() {
       const res = await getBookingById(id as string);
-      if (res.success) {
+      if (res.success && res.booking) {
         setBooking(res.booking);
         if (res.booking.status === "cancelled") {
           setErrorMessage("This booking has been cancelled and cannot be rescheduled.");
@@ -47,45 +48,31 @@ function EditBookingContent() {
   }, [id]);
 
   const minDate = startOfDay(new Date());
-  let maxDate = new Date();
-  let addedDays = 0;
-  while (addedDays < 5) {
-    maxDate = addDays(maxDate, 1);
-    if (!isWeekend(maxDate)) {
-      addedDays++;
-    }
-  }
+  const maxDate = getMaxBookingDate();
 
   const handleDateChange = async (value: Value) => {
     setDate(value);
     setSelectedSlot(null);
     
     if (value instanceof Date) {
-      const year = value.getFullYear();
-      const month = String(value.getMonth() + 1).padStart(2, '0');
-      const day = String(value.getDate()).padStart(2, '0');
-      
-      const slots = [];
+      // Slots are defined in Ecuador time (GMT-5), see src/lib/bookingRules.ts
+      const dateKey = toDateKey(value);
       const now = new Date();
-      const bufferMs = 30 * 60 * 1000;
 
+      // Fetch booked slots for this day from server
       let bookedIsoStrings: string[] = [];
       try {
-        const dateString = `${year}-${month}-${day}T00:00:00-05:00`;
-        bookedIsoStrings = await getAvailableSlots(dateString);
+        bookedIsoStrings = await getAvailableSlots(dateKey);
       } catch (err) {
         console.error("Failed to fetch booked slots", err);
       }
 
-      for (let hour = 13; hour <= 19; hour++) {
-        const isoString = `${year}-${month}-${day}T${String(hour).padStart(2, '0')}:00:00-05:00`;
-        const slotDate = new Date(isoString);
-        const isBooked = bookedIsoStrings.includes(slotDate.toISOString());
-        
-        if (slotDate.getTime() - now.getTime() >= bufferMs && !isBooked) {
-          slots.push(slotDate);
-        }
-      }
+      // Only keep slots at least 30 minutes in the future AND not booked
+      const slots = buildDaySlots(dateKey).filter(
+        (slot) =>
+          slot.getTime() - now.getTime() >= BOOKING_BUFFER_MS &&
+          !bookedIsoStrings.includes(slot.toISOString())
+      );
       setAvailableSlots(slots);
     } else {
       setAvailableSlots([]);

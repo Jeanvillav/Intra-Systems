@@ -22,7 +22,7 @@ function CancelBookingContent() {
 
     async function fetchBooking() {
       const res = await getBookingById(id as string);
-      if (res.success) {
+      if (res.success && res.booking) {
         setBooking(res.booking);
         if (res.booking.status === "cancelled") {
           setStatus("success");
