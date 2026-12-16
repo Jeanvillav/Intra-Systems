@@ -1,23 +1,27 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
 
-export default function CookieBanner() {
-  const [showBanner, setShowBanner] = useState(false);
-  const locale = useLocale();
+const subscribeNoop = () => () => {};
 
-  useEffect(() => {
-    try {
-      const consent = localStorage.getItem('cookie_consent');
-      if (!consent) {
-        setShowBanner(true);
-      }
-    } catch (e) {
-      console.warn("localStorage not accessible", e);
-    }
-  }, []);
+function readNeedsConsent() {
+  try {
+    return !localStorage.getItem('cookie_consent');
+  } catch (e) {
+    // Some mobile webviews block localStorage.
+    console.warn("localStorage not accessible", e);
+    return false;
+  }
+}
+
+export default function CookieBanner() {
+  const locale = useLocale();
+  // Read consent from localStorage on the client only (false during SSR to avoid hydration mismatches).
+  const needsConsent = useSyncExternalStore(subscribeNoop, readNeedsConsent, () => false);
+  const [dismissed, setDismissed] = useState(false);
+  const showBanner = needsConsent && !dismissed;
 
   const acceptCookies = () => {
     try {
@@ -25,7 +29,7 @@ export default function CookieBanner() {
     } catch (e) {
       console.warn("localStorage not accessible", e);
     }
-    setShowBanner(false);
+    setDismissed(true);
   };
 
   if (!showBanner) return null;

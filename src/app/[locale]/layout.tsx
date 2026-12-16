@@ -26,6 +26,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const isEs = resolvedParams.locale === 'es';
   
   return {
+    // Absolute base URL so og:image / twitter:image resolve to the real domain.
+    metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || 'https://intra-systems-jade.vercel.app'),
     title: isEs ? "Intra-Systems | Control Total de Márgenes Gingivales" : "Intra-Systems | Total Control of Gingival Margins",
     description: isEs 
       ? "Control total de márgenes gingivales, fluidos y humedad en menos de 1 minuto sin usar hilos retractores complicados."

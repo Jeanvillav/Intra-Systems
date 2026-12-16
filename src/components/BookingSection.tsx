@@ -106,6 +106,8 @@ export default function BookingSection() {
   });
 
   useEffect(() => {
+    // Client-only values (calendar, browser timezone) are set after mount to avoid hydration mismatches.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsMounted(true);
     const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
     setUserTimezone(detected || "America/Guayaquil");

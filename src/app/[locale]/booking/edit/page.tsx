@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { getBookingById, rescheduleBooking, getAvailableSlots } from "@/app/actions/booking";
@@ -15,21 +16,17 @@ function EditBookingContent() {
   const searchParams = useSearchParams();
   const id = searchParams.get("id");
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [booking, setBooking] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(Boolean(id));
+  const [booking, setBooking] = useState<{ id: string; first_name: string; meeting_time: string; status: string } | null>(null);
   const [status, setStatus] = useState<"idle" | "rescheduling" | "success" | "error">("idle");
-  const [errorMessage, setErrorMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState(id ? "" : "Invalid booking link.");
 
   const [date, setDate] = useState<Value>(null);
   const [availableSlots, setAvailableSlots] = useState<Date[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<Date | null>(null);
 
   useEffect(() => {
-    if (!id) {
-      setErrorMessage("Invalid booking link.");
-      setIsLoading(false);
-      return;
-    }
+    if (!id) return;
 
     async function fetchBooking() {
       const res = await getBookingById(id as string);
@@ -117,7 +114,7 @@ function EditBookingContent() {
               </strong>
             </p>
             <p className="text-gray-700 mb-8">You will receive a confirmation email with the new Zoom link shortly.</p>
-            <a href="/" className="text-[#141B4D] underline font-medium">Return to Home</a>
+            <Link href="/" className="text-[#141B4D] underline font-medium">Return to Home</Link>
           </div>
         ) : (
           <div>
@@ -125,7 +122,7 @@ function EditBookingContent() {
               <h2 className="text-3xl font-serif text-[#141B4D] mb-4">Reschedule Consultation</h2>
               <p className="text-gray-700 text-lg">
                 Current appointment: <strong>
-                  {new Date(booking.meeting_time).toLocaleString("en-GB", {
+                  {new Date(booking?.meeting_time ?? "").toLocaleString("en-GB", {
                     timeZone: "America/Guayaquil",
                     dateStyle: "full",
                     timeStyle: "short",

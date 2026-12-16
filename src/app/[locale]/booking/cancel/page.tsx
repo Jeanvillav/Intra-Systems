@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { cancelBooking, getBookingById } from "@/app/actions/booking";
@@ -8,17 +9,13 @@ function CancelBookingContent() {
   const searchParams = useSearchParams();
   const id = searchParams.get("id");
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [booking, setBooking] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(Boolean(id));
+  const [booking, setBooking] = useState<{ id: string; first_name: string; meeting_time: string; status: string } | null>(null);
   const [status, setStatus] = useState<"idle" | "cancelling" | "success" | "error">("idle");
-  const [errorMessage, setErrorMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState(id ? "" : "Invalid booking link.");
 
   useEffect(() => {
-    if (!id) {
-      setErrorMessage("Invalid booking link.");
-      setIsLoading(false);
-      return;
-    }
+    if (!id) return;
 
     async function fetchBooking() {
       const res = await getBookingById(id as string);
@@ -64,14 +61,14 @@ function CancelBookingContent() {
             <p className="text-gray-700 mb-8">
               Your consultation has been successfully cancelled. You will receive an email confirmation shortly.
             </p>
-            <a href="/" className="text-[#141B4D] underline font-medium">Return to Home</a>
+            <Link href="/" className="text-[#141B4D] underline font-medium">Return to Home</Link>
           </div>
         ) : (
           <div>
             <h2 className="text-3xl font-serif text-[#141B4D] mb-6">Cancel Consultation</h2>
             <p className="text-gray-700 mb-2">Are you sure you want to cancel your consultation for:</p>
             <p className="font-bold text-[#141B4D] mb-8 text-lg">
-              {new Date(booking.meeting_time).toLocaleString("en-GB", {
+              {new Date(booking?.meeting_time ?? "").toLocaleString("en-GB", {
                 timeZone: "America/Guayaquil",
                 dateStyle: "full",
                 timeStyle: "short",
@@ -90,12 +87,11 @@ function CancelBookingContent() {
               >
                 {status === "cancelling" ? "Cancelling..." : "Yes, Cancel It"}
               </button>
-              <a
-                href="/"
+              <Link href="/"
                 className="border border-gray-300 text-gray-700 px-8 py-3 rounded-md font-bold uppercase tracking-wider hover:bg-gray-50 transition-colors inline-block"
               >
                 Keep Booking
-              </a>
+              </Link>
             </div>
           </div>
         )}

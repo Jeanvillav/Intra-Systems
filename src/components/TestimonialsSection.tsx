@@ -15,7 +15,7 @@ export default function TestimonialsSection() {
         {/* Testimonial 1 */}
         <div className="bg-white rounded-xl p-8 shadow-xl flex flex-col mt-8">
           <p className="text-gray-700 italic leading-relaxed flex-grow mb-12">
-            "{t('t1')}"
+            &ldquo;{t('t1')}&rdquo;
           </p>
           <div className="mt-auto">
             <div className="w-24 h-12 mb-4 relative">
@@ -29,7 +29,7 @@ export default function TestimonialsSection() {
         {/* Testimonial 2 */}
         <div className="bg-white rounded-xl p-8 shadow-xl flex flex-col mt-8">
           <p className="text-gray-700 italic leading-relaxed flex-grow mb-12">
-            "{t('t2')}"
+            &ldquo;{t('t2')}&rdquo;
           </p>
           <div className="mt-auto">
             <div className="w-24 h-12 mb-4 relative">

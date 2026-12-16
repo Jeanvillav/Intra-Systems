@@ -6,7 +6,7 @@ export default function NotFound() {
       <h1 className="text-6xl md:text-8xl font-black text-[var(--color-accent-green)] mb-4 tracking-tighter">404</h1>
       <h2 className="text-2xl md:text-3xl font-bold uppercase tracking-widest mb-6">Page Not Found</h2>
       <p className="text-lg md:text-xl text-white/80 mb-12 max-w-md">
-        Oops! It looks like this tooth has fallen out... The page you are looking for doesn't exist or has been moved.
+        Oops! It looks like this tooth has fallen out... The page you are looking for doesn&apos;t exist or has been moved.
       </p>
       <Link 
         href="/"
